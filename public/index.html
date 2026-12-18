@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DropLive — لوحة اختبار كاملة</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #e2e8f0; padding: 24px; }
+    .wrap { max-width: 1100px; margin: 0 auto; display: grid; gap: 20px; }
+    .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .badge { padding: 6px 12px; border-radius: 999px; font-size: 13px; background: #1e293b; border: 1px solid #334155; }
+    .ok { color: #4ade80; border-color: #166534; }
+    .err { color: #f87171; border-color: #991b1b; }
+    .grid { display: grid; grid-template-columns: 360px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; }
+    h2, h3 { margin: 0 0 12px; font-size: 16px; }
+    label { display: block; font-size: 13px; color: #94a3b8; margin: 10px 0 4px; }
+    input, textarea, button {
+      width: 100%; border-radius: 8px; border: 1px solid #475569;
+      background: #0f172a; color: #f8fafc; padding: 9px 11px; font-size: 14px;
+    }
+    textarea { min-height: 72px; resize: vertical; }
+    button { cursor: pointer; font-weight: 600; background: #2563eb; border-color: #2563eb; margin-top: 12px; }
+    button:hover { background: #1d4ed8; }
+    button.secondary { background: #334155; border-color: #475569; }
+    button.danger { background: #dc2626; border-color: #dc2626; width: auto; padding: 6px 12px; margin: 0; }
+    button.edit { background: #0d9488; border-color: #0d9488; width: auto; padding: 6px 12px; margin: 0; }
+    .row { display: flex; gap: 8px; }
+    .quote { font-size: 13px; color: #cbd5e1; background: #0f172a; padding: 10px 12px; border-radius: 8px; border-right: 3px solid #3b82f6; margin-bottom: 12px; }
+    .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+    .item { background: #0f172a; border: 1px solid #334155; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+    .item img { width: 100%; height: 160px; object-fit: cover; background: #020617; }
+    .item-body { padding: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .item-title { font-weight: 700; font-size: 15px; }
+    .item-desc { font-size: 13px; color: #94a3b8; word-break: break-word; }
+    .item-actions { display: flex; gap: 8px; margin-top: auto; }
+    pre {
+      background: #020617; color: #86efac; padding: 12px; border-radius: 8px;
+      max-height: 240px; overflow: auto; font-size: 12px; direction: ltr; text-align: left; margin: 0;
+    }
+    .status-msg { font-size: 13px; margin-top: 8px; min-height: 18px; color: #fbbf24; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h2 style="margin:0;">DropLive — واجهة اختبار CRUD + Socket.IO</h2>
+      </div>
+      <div id="socketBadge" class="badge err">Socket: غير متصل</div>
+    </div>
+
+    <div class="grid">
+      <div style="display:grid; gap:16px;">
+        <div class="card">
+          <h3 id="formTitle">إضافة عنصر جديد (POST)</h3>
+          <form id="itemForm">
+            <input type="hidden" id="editId" />
+            <label for="title">العنوان (title)</label>
+            <input id="title" name="title" type="text" required placeholder="DropLiveHoodie" />
+
+            <label for="description">الوصف (description)</label>
+            <textarea id="description" name="description" placeholder="وصف مختصر"></textarea>
+
+            <label id="imageLabel" for="image">الصورة (image)</label>
+            <input id="image" name="image" type="file" accept="image/jpeg,image/jpg,image/png,image/webp" required />
+            <button id="submitBtn" type="submit">إرسال</button>
+            <button id="cancelEditBtn" type="button" class="secondary" style="display:none;">إلغاء التعديل</button>
+            <div id="statusMsg" class="status-msg"></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <h3 style="margin:0;">سجل أحداث الـ Socket</h3>
+            <button id="clearLogBtn" type="button" class="secondary" style="width:auto; padding:4px 10px; margin:0;">مسح</button>
+          </div>
+          <pre id="socketLog"></pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h3 style="margin:0;">العناصر (<span id="itemCount">0</span>)</h3>
+          <button id="refreshBtn" type="button" class="secondary" style="width:auto; padding:6px 12px; margin:0;">تحديث (GET)</button>
+        </div>
+        <div id="quoteBox" class="quote">جاري تحميل الاقتباس...</div>
+        <div id="itemsGrid" class="items"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const API_BASE = '/api/items';
+
+    const itemsGrid = document.getElementById('itemsGrid');
+    const itemCount = document.getElementById('itemCount');
+    const quoteBox = document.getElementById('quoteBox');
+    const itemForm = document.getElementById('itemForm');
+    const formTitle = document.getElementById('formTitle');
+    const editIdInput = document.getElementById('editId');
+    const titleInput = document.getElementById('title');
+    const descInput = document.getElementById('description');
+    const imageInput = document.getElementById('image');
+    const imageLabel = document.getElementById('imageLabel');
+    const submitBtn = document.getElementById('submitBtn');
+    const cancelEditBtn = document.getElementById('cancelEditBtn');
+    const statusMsg = document.getElementById('statusMsg');
+    const socketLog = document.getElementById('socketLog');
+    const socketBadge = document.getElementById('socketBadge');
+
+    function logSocket(eventName, payload) {
+      const time = new Date().toLocaleTimeString();
+      socketLog.textContent = '[' + time + '] ' + eventName + '\n' + JSON.stringify(payload, null, 2) + '\n\n' + socketLog.textContent;
+    }
+
+    function setStatus(text, isError) {
+      statusMsg.textContent = text;
+      statusMsg.style.color = isError ? '#f87171' : '#4ade80';
+    }
+
+    function resetForm() {
+      editIdInput.value = '';
+      itemForm.reset();
+      formTitle.textContent = 'إضافة عنصر جديد (POST)';
+      submitBtn.textContent = 'إرسال';
+      imageInput.required = true;
+      imageLabel.textContent = 'الصورة (image)';
+      cancelEditBtn.style.display = 'none';
+    }
+
+    function startEdit(item) {
+      editIdInput.value = item._id;
+      titleInput.value = item.title || '';
+      descInput.value = item.description || '';
+      imageInput.value = '';
+      imageInput.required = false;
+      imageLabel.textContent = 'صورة جديدة (اختياري عند التعديل)';
+      formTitle.textContent = 'تعديل عنصر (PUT) — ' + item._id;
+      submitBtn.textContent = 'حفظ التعديل';
+      cancelEditBtn.style.display = 'block';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderItems(items) {
+      itemCount.textContent = items.length;
+      itemsGrid.innerHTML = '';
+
+      if (!items.length) {
+        itemsGrid.innerHTML = '<p style="color:#94a3b8;">لا توجد عناصر حالياً.</p>';
+        return;
+      }
+
+      for (const item of items) {
+        const card = document.createElement('div');
+        card.className = 'item';
+        card.dataset.id = item._id;
+
+        const img = document.createElement('img');
+        img.src = item.imageUrl || '';
+        img.alt = item.title || 'item';
+
+        const body = document.createElement('div');
+        body.className = 'item-body';
+
+        const title = document.createElement('div');
+        title.className = 'item-title';
+        title.textContent = item.title;
+
+        const desc = document.createElement('div');
+        desc.className = 'item-desc';
+        desc.textContent = item.description || 'بدون وصف';
+
+        const actions = document.createElement('div');
+        actions.className = 'item-actions';
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'edit';
+        editBtn.textContent = 'تعديل';
+        editBtn.addEventListener('click', () => startEdit(item));
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'danger';
+        delBtn.textContent = 'حذف';
+        delBtn.addEventListener('click', () => deleteItem(item._id));
+
+        actions.append(editBtn, delBtn);
+        body.append(title, desc, actions);
+        card.append(img, body);
+        itemsGrid.append(card);
+      }
+    }
+
+    async function fetchItems() {
+      try {
+        const res = await fetch(API_BASE);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'فشل جلب العناصر');
+        if (data.quote) {
+          quoteBox.textContent = typeof data.quote === 'string'
+            ? data.quote
+            : (data.quote.quote || data.quote.content || JSON.stringify(data.quote));
+        }
+        renderItems(data.data || []);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    }
+
+    async function deleteItem(id) {
+      try {
+        const res = await fetch(API_BASE + '/' + id, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'فشل الحذف');
+        setStatus('تم الحذف بنجاح');
+        await fetchItems();
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    }
+
+    itemForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      setStatus('جاري التنفيذ...');
+
+      const id = editIdInput.value;
+      const formData = new FormData();
+      formData.append('title', titleInput.value.trim());
+      formData.append('description', descInput.value.trim());
+      if (imageInput.files[0]) {
+        formData.append('image', imageInput.files[0]);
+      }
+
+      try {
+        const url = id ? (API_BASE + '/' + id) : API_BASE;
+        const method = id ? 'PUT' : 'POST';
+
+        const res = await fetch(url, { method, body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'فشلت العملية');
+
+        setStatus(id ? 'تم التعديل بنجاح' : 'تمت الإضافة بنجاح');
+        resetForm();
+        await fetchItems();
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    cancelEditBtn.addEventListener('click', resetForm);
+    document.getElementById('refreshBtn').addEventListener('click', fetchItems);
+    document.getElementById('clearLogBtn').addEventListener('click', () => { socketLog.textContent = ''; });
+
+    const socket = io();
+    socket.on('connect', () => {
+      socketBadge.textContent = 'Socket: متصل (' + socket.id.slice(0, 6) + ')';
+      socketBadge.className = 'badge ok';
+      logSocket('connect', { id: socket.id });
+    });
+    socket.on('disconnect', (reason) => {
+      socketBadge.textContent = 'Socket: غير متصل';
+      socketBadge.className = 'badge err';
+      logSocket('disconnect', { reason });
+    });
+    socket.on('item_created', (payload) => {
+      logSocket('item_created', payload);
+      fetchItems();
+    });
+    socket.on('item_deleted', (payload) => {
+      logSocket('item_deleted', payload);
+      fetchItems();
+    });
+
+    fetchItems();
+  </script>
+</body>
+</html>
